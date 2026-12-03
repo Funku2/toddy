@@ -19,7 +19,7 @@ function limited(ip) {
 const json = (status, body) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
-const LIMITS = { name: 120, phone: 40, email: 160, neighbourhood: 120, project: 600, timeline: 200, notes: 2000, transcript: 6000 };
+const LIMITS = { name: 120, phone: 40, email: 160, address: 200, neighbourhood: 120, project: 600, timeline: 200, notes: 2000, transcript: 6000 };
 
 export default async (req, context) => {
   if (req.method !== 'POST') return json(405, { status: 'failed', error: 'method_not_allowed' });
