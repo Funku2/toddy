@@ -42,6 +42,12 @@ The voice concierge and the forms only work once the site is deployed (see below
 - If the key is missing or the microphone is refused, visitors are directed to the written form.
 - To switch it off, set `concierge.enabled` to `false` in `src/site.config.ts`.
 
+## Waking the office when an enquiry arrives
+
+- `netlify/functions/submission-created.mjs` runs whenever Netlify accepts a submission to the `consultation`, `concierge-enquiry` or `phone-enquiry` form, and asks the office's lead pickup to run straight away. The office's hourly check still runs, so nothing is lost if this fails.
+- It is off until two environment variables are set in Netlify: `OFFICE_FIRE_URL` and `OFFICE_FIRE_TOKEN`, both from the routine's API trigger panel on claude.ai. The token is shown once; keep it only in Netlify.
+- It sends no enquiry details, only which form was used. Submissions that say "test" are ignored, and so are ones Netlify holds as spam (Netlify does not run it for those).
+
 ## Before launch
 
 - [ ] Replace the photographs with real Ivory & Ash projects as they are completed. The current images are AI-generated and illustrative; the footer says so. Remove that footer line once every photo is your own work.
