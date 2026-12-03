@@ -42,18 +42,26 @@ export default async (req, context) => {
   if (!fields.name) return json(400, { status: 'failed', error: 'name_required', advice: 'Ask for the caller\'s name, then try again.' });
   if (!fields.phone && !fields.email) return json(400, { status: 'failed', error: 'contact_required', advice: 'Ask for a phone number or an email address, then try again.' });
 
-  try {
-    const res = await fetch(new URL('/', req.url), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ 'form-name': 'phone-enquiry', ...fields }),
-    });
-    if (!res.ok) throw new Error(String(res.status));
-    return json(200, { status: 'received' });
-  } catch (err) {
-    console.error('phone enquiry could not be filed', err);
-    return json(502, { status: 'failed', advice: 'Tell the caller the team will call them back, and confirm their number.' });
+  // The site's form handler occasionally refuses a submission, so try more than once, and say
+  // what it answered so the reason shows in the phone agent's call record.
+  const body = new URLSearchParams({ 'form-name': 'phone-enquiry', ...fields }).toString();
+  const tried = [];
+  for (const path of ['/', '/privacy/', '/']) {
+    if (tried.length) await new Promise((r) => setTimeout(r, 700 * tried.length));
+    try {
+      const res = await fetch(new URL(path, req.url), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+      });
+      if (res.ok) return json(200, { status: 'received' });
+      tried.push(`${path} answered ${res.status}`);
+    } catch (err) {
+      tried.push(`${path} failed: ${String(err && err.message || err).slice(0, 80)}`);
+    }
   }
+  console.error('phone enquiry could not be filed', tried.join('; '));
+  return json(502, { status: 'failed', reason: tried.join('; '), advice: 'Tell the caller the team will call them back, and confirm their number.' });
 };
 
 export const config = { path: '/api/phone-lead' };
