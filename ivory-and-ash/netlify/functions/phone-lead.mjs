@@ -33,6 +33,12 @@ export default async (req, context) => {
 
   const fields = {};
   for (const [k, max] of Object.entries(LIMITS)) fields[k] = String(data[k] ?? '').trim().slice(0, max);
+  // The phone system can pass the number the call came from; use it when the caller gave none.
+  const callerNumber = String(data.caller_number ?? '').trim().slice(0, 40);
+  if (!fields.phone && callerNumber) fields.phone = callerNumber;
+  else if (callerNumber && callerNumber.replace(/\D/g, '').slice(-10) !== fields.phone.replace(/\D/g, '').slice(-10))
+    fields.notes = `${fields.notes}${fields.notes ? ' ' : ''}(Called from ${callerNumber}.)`.slice(0, LIMITS.notes);
+
   if (!fields.name) return json(400, { status: 'failed', error: 'name_required', advice: 'Ask for the caller\'s name, then try again.' });
   if (!fields.phone && !fields.email) return json(400, { status: 'failed', error: 'contact_required', advice: 'Ask for a phone number or an email address, then try again.' });
 
