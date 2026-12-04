@@ -30,6 +30,8 @@ const CSP = "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-
 // The demonstration page runs one small script of its own (named by a one-time nonce) that asks this
 // same address for a newer copy every few seconds. Nothing else gets to run.
 const LIVE_CSP = (nonce) => `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; script-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`;
+// The demonstration office's 3D view (?view=world) also loads the drawing library from this site and draws on a canvas.
+const WORLD_CSP = (nonce) => `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; script-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`;
 const html = (status, body, extra, csp) => new Response(body, { status, headers: { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp || CSP, ...(extra || {}) } });
 const shell = (title, inner) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title>
 <style>body{margin:0;background:#f5f0e6;color:#2a2927;font:400 16px/1.7 "Jost","Helvetica Neue",Arial,sans-serif}main{max-width:26rem;margin:18vh auto 0;padding:0 1.5rem;text-align:center}
@@ -71,11 +73,11 @@ function lastDue(w, now) {
   }
   return 0;
 }
-function fresh(board, now, view, nonce) {
+function fresh(board, now, view, nonce, page) {
   const lt = new Date(now - 6 * HOUR); const h = lt.getUTCHours();
   const greet = h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   const date = lt.toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-  let out = String(board.html).split('%%GREET%%').join(greet).split('%%DATE%%').join(esc(date));
+  let out = String(page || board.html).split('%%GREET%%').join(greet).split('%%DATE%%').join(esc(date));
   out = out.split('%%VIEW%%').join(view).split('%%REV%%').join(esc(String(board.updated || '0').replace(/[^0-9A-Za-z:.+-]/g, ''))).split('%%NONCE%%').join(nonce);
   for (const w of Array.isArray(board.watch) ? board.watch.slice(0, 12) : []) {
     const id = String((w && w.id) || '').replace(/[^a-z]/g, ''); if (!id) continue;
@@ -116,6 +118,11 @@ export default async (req, context) => {
   if (board.demo === true) {
     const v = new URL(req.url).searchParams.get('view'); const view = v === 'wide' || v === 'tall' ? v : 'full';
     const nonce = randomBytes(16).toString('base64');
+    if (v === 'world' && board.world && board.world.html) {
+      // The open page asks for newer figures every few seconds; it gets them as data, not as a whole page.
+      if (liveAsk) return new Response(JSON.stringify({ rev: String(board.updated || '0'), data: board.world.data || null }), { status: 200, headers: { ...HEADERS, 'Content-Type': 'application/json; charset=utf-8' } });
+      return html(200, fresh(board, Date.now(), 'world', nonce, board.world.html), null, WORLD_CSP(nonce));
+    }
     return html(200, fresh(board, Date.now(), view, nonce), null, LIVE_CSP(nonce));
   }
   return html(200, fresh(board, Date.now(), 'full', ''));
