@@ -1,4 +1,5 @@
-// Shows a client their quote at a private link and records their acceptance. An invoice is
+// Shows a client their quote or change order at a private link and records their acceptance.
+// An invoice is
 // shown the same way, with what is due and how to pay in place of the Accept panel.
 //   GET  /q/<token>          the quote, with an Accept panel (or who accepted it, and when)
 //   GET  /q/<token>/pdf      the same quote as a PDF to keep
@@ -72,12 +73,27 @@ function panel(doc, token, accepted, problem) {
     return `<section class="qa"><div class="lbl">Payment</div><h2>${esc(doc.balance || doc.total || '')} due${doc.due_long ? ` by ${esc(doc.due_long)}` : ''}</h2>
 ${doc.how_to_pay ? `<p>${esc(doc.how_to_pay)}</p>` : ''}<p class="row">${pdf}</p><p style="margin-top:18px">${ask.replace('Questions first?', 'Questions?')}</p></section>`;
   }
+  const change = doc.kind === 'change_order';
+  if (accepted && change) {
+    return `<section class="qa"><div class="lbl">Approved</div><p class="done">Approved by ${esc(accepted.name)} on ${esc(longWhen(accepted.at))}</p>
+<p>Thank you. This change is now part of your agreement, and we will carry on with the work.</p><p class="row">${pdf}</p></section>`;
+  }
   if (accepted) {
-    return `<section class="qa"><div class="lbl">Accepted</div><p class="done">Accepted by ${esc(accepted.name)} on ${esc(longWhen(accepted.at))}.</p>
+    return `<section class="qa"><div class="lbl">Accepted</div><p class="done">Accepted by ${esc(accepted.name)} on ${esc(longWhen(accepted.at))}</p>
 <p>Thank you. We will be in touch to confirm your start date${doc.deposit ? `, and your deposit invoice for ${esc(doc.deposit)} will follow by email` : ''}.</p><p class="row">${pdf}</p></section>`;
   }
   if (doc.valid_until && localDate(new Date()) > doc.valid_until) {
     return `<section class="qa"><div class="lbl">This quote has expired</div><p>The price was held until ${esc(doc.valid_until_long || doc.valid_until)}. We would be glad to refresh it for you.</p><p>${ask}</p><p class="row">${pdf}</p></section>`;
+  }
+  if (change) {
+    return `<section class="qa"><div class="lbl">Approval</div><h2>Approve this change?</h2>
+<p>Approving here is the same as signing the change order. It becomes part of your agreement${doc.days ? `, and adds ${esc(doc.days)} working day${Number(doc.days) === 1 ? '' : 's'} to the completion date` : ''}. This work starts once it is approved.</p>
+${problem ? `<p class="err">${esc(problem)}</p>` : ''}
+<form method="POST" action="/q/${token}/accept">
+<label for="qa-name">Your full name</label><input id="qa-name" type="text" name="name" required minlength="3" maxlength="120" autocomplete="name">
+<label class="ck"><input type="checkbox" name="agree" value="yes" required><span>I approve this change order as written, for the total of ${esc(doc.total || '')}${doc.tax_included ? `, ${esc(doc.tax_included)} included` : ''}.</span></label>
+<div class="row"><button type="submit">Approve this change</button>${pdf}</div>
+</form><p style="margin-top:18px">${ask}</p></section>`;
   }
   return `<section class="qa"><div class="lbl">Acceptance</div><h2>Ready to go ahead?</h2>
 <p>Accepting here is the same as signing the quote. ${doc.deposit ? `Your deposit invoice for ${esc(doc.deposit)} follows by email, and the deposit confirms your place on the schedule.` : 'We will be in touch to confirm your start date.'}</p>
@@ -107,7 +123,7 @@ async function wakeOffice() {
     const res = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01', 'anthropic-beta': 'experimental-cc-routine-2026-04-01' },
-      body: JSON.stringify({ text: 'A client has just accepted a quote on the website (form: quote-acceptance). Run the lead pickup now.' }),
+      body: JSON.stringify({ text: 'A client has just accepted a quote or approved a change order on the website (form: quote-acceptance). Run the lead pickup now.' }),
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) console.error('office wake-up refused', res.status);
@@ -145,7 +161,7 @@ export default async (req, context) => {
     try { form = new URLSearchParams((await req.text()).slice(0, 4000)); } catch { form = new URLSearchParams(); }
     const name = String(form.get('name') || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     if (name.length < 3 || !/\p{L}/u.test(name)) return html(400, page(doc, token, null, 'Please type your full name.'));
-    if (form.get('agree') !== 'yes') return html(400, page(doc, token, null, 'Please tick the box to accept the quote.'));
+    if (form.get('agree') !== 'yes') return html(400, page(doc, token, null, doc.kind === 'change_order' ? 'Please tick the box to approve the change.' : 'Please tick the box to accept the quote.'));
     // Written only if nobody accepted in the meantime, so the first acceptance stands.
     const record = { quote: doc.id, version: doc.version || 1, total: doc.total || '', name, at: new Date().toISOString(), ip, agent: String(req.headers.get('user-agent') || '').slice(0, 200) };
     await store.setJSON(`accepted/${token}`, record, { onlyIfNew: true });
