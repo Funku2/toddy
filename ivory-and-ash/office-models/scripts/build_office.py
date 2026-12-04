@@ -137,4 +137,6 @@ def scaffold():
     return finish("scaffold")
 
 
+# the Sign node needs its texture coordinates in the file
+EXPORT = {"office": dict(export_texcoords=True)}
 BUILD = {"office": office, "scaffold": scaffold}

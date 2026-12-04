@@ -14,6 +14,13 @@ EXPECT = {
     "person": "Shirt Trousers Skin Hair", "tree_a": "Leaf Trunk", "tree_b": "Leaf Trunk",
     "mailbox": "Post Box Flag", "lamp": "Metal Light", "envelope": "Paper Seal",
     "coin": "Coin", "cloud": "Cloud",
+    "mark_lead": "Accent Flag Metal Paper Seal Slate Wood",
+    "mark_estimating": "Accent Glass Ink Metal Paper Stone Trim Wood",
+    "mark_quoted": "Accent Glass Gold Ink Paper Slate Wood",
+    "mark_sold": "Accent Gold Metal Paper Stone Trim",
+    "mark_in_progress": "Accent Metal Paper Trim Wood",
+    "mark_complete": "Accent Gold Paper Stone Trim",
+    "mark_closed": "Accent Gold Metal Slate Stone Trim",
 }
 
 

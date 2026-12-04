@@ -42,6 +42,11 @@ DEFAULTS = {
     "Paper":    ("#FBF6EA", 0.85, 0.0, None, 0),
     "Seal":     ("#A14B3B", 0.55, 0.0, None, 0),
     "Coin":     ("#D9A441", 0.40, 0.3, None, 0),
+    "Accent":   ("#4F7F8C", 0.60, 0.0, None, 0),
+    "Stone":    ("#F7F0E2", 0.85, 0.0, None, 0),
+    "Slate":    ("#3D3A37", 0.80, 0.0, None, 0),
+    "Ink":      ("#4A4642", 0.80, 0.0, None, 0),
+    "Gold":     ("#D9A441", 0.40, 0.3, None, 0),
     "Cloud":    ("#F6F7F8", 0.95, 0.0, None, 0),
 }
 
@@ -129,7 +134,7 @@ def box(mat, size, pos, bevel=0.02, rot=(0, 0, 0), c=False, name="box"):
 
 
 def lathe(mat, profile, segs=12, at=(0, 0, 0), axis="z", bevel=0.0, smooth=False,
-          rot=(0, 0, 0), spin=0.0, name="lathe"):
+          rot=(0, 0, 0), spin=0.0, name="lathe", closed=False):
     """Revolve a list of (radius, height) points around an axis through `at`."""
     bm = bmesh.new()
     rings = []
@@ -151,9 +156,15 @@ def lathe(mat, profile, segs=12, at=(0, 0, 0), axis="z", bevel=0.0, smooth=False
                 bm.faces.new((a[i], a[j], b[0]))
             else:
                 bm.faces.new((a[i], a[j], b[j], b[i]))
-    for ring in (rings[0], rings[-1]):
-        if len(ring) > 1:
-            bm.faces.new(ring)
+    if closed:                      # ring-shaped solid: join the last ring back to the first
+        a, b = rings[-1], rings[0]
+        for i in range(segs):
+            j = (i + 1) % segs
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    else:
+        for ring in (rings[0], rings[-1]):
+            if len(ring) > 1:
+                bm.faces.new(ring)
     ax = {"z": Matrix.Identity(4),
           "y": Matrix.Rotation(-math.pi / 2, 4, "X"),
           "x": Matrix.Rotation(math.pi / 2, 4, "Y")}[axis]
@@ -318,6 +329,33 @@ def door(M, w, h, double=False, glass=True, bevel=0.012, f=0.08):
             box(M.Window, (gw, 0.03, gh), (cx, -0.055, h - gh - lw * 0.22), bevel=0)
     for kx in ((-0.06, 0.06) if double else (w * 0.32,)):
         ball(M.Trim, 0.035, (kx, -0.08, h * 0.45), sub=1)
+
+
+def pixels(mat, rows, cell, depth=0.03, bevel=0.0):
+    """Blocky glyph from rows of '#'/'.', facing -Y: centred in x, bottom at z=0, back on y=0."""
+    w = len(rows[0]) * cell
+    for r, row in enumerate(rows):
+        z = (len(rows) - 1 - r) * cell
+        c = 0
+        while c < len(row):
+            if row[c] != "#":
+                c += 1
+                continue
+            n = 1
+            while c + n < len(row) and row[c + n] == "#":
+                n += 1
+            box(mat, (n * cell, depth, cell), (-w / 2 + (c + n / 2) * cell, -depth / 2, z),
+                bevel=bevel)
+            c += n
+
+
+GLYPH = {
+    "S": [".###", "#...", ".##.", "...#", "###."],
+    "O": [".##.", "#..#", "#..#", "#..#", ".##."],
+    "L": ["#...", "#...", "#...", "#...", "####"],
+    "D": ["###.", "#..#", "#..#", "#..#", "###."],
+    "$": ["..#..", ".####", "#.#..", ".###.", "..#.#", "####.", "..#.."],
+}
 
 
 # ------------------------------------------------------------------ finishing

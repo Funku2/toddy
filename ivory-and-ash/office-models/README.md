@@ -16,6 +16,12 @@ without it they use `./models`.
     $BLENDER --background --python scripts/render_previews.py
     python3 scripts/contact_sheet.py
 
+The seven lot landmarks (`mark_*.glb`) are in `scripts/build_landmarks.py` and build with
+`build.py` like the rest. To see them side by side without exporting:
+
+    $BLENDER --background --python scripts/preview_landmarks.py
+    python3 scripts/landmark_sheet.py
+
 While building, X is width, Y is depth, Z is up and the front faces -Y; the export
 turns that into +Y up with the front facing +Z. Colours live in `DEFAULTS` in
 `scripts/lib.py`.

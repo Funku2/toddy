@@ -7,10 +7,10 @@ import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib
-import build_houses, build_office, build_van, build_person, build_props
+import build_houses, build_office, build_van, build_person, build_props, build_landmarks
 
 BUILD, EXPORT = {}, {}
-for mod in (build_houses, build_office, build_van, build_person, build_props):
+for mod in (build_houses, build_office, build_van, build_person, build_props, build_landmarks):
     BUILD.update(mod.BUILD)
     EXPORT.update(getattr(mod, "EXPORT", {}))
 
