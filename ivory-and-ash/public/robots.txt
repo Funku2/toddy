@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
 Disallow: /q/
+Disallow: /office/
 Sitemap: https://ivoryandashpainting.com/sitemap-index.xml
