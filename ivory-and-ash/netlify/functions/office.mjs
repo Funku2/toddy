@@ -4,7 +4,11 @@
 // The office writes the page into this site's "quotes" store under a long random token
 // (key board/<token>). This function only reads it: nothing here can change the office, and
 // there is no address that lists anything. Every answer is marked not-to-be-indexed and never
-// cached. Setting OFFICE_PASSCODE on the site adds a passcode on top of the link.
+// cached. Setting OFFICE_PASSCODE on the site adds a passcode on top of the link (a page the
+// office marks as its demonstration, which holds only made-up data, opens without it).
+// Three things are worked out fresh each time the page opens, because the office only writes
+// the page when something changes: the greeting, the date, and whether each routine the office
+// lists under "watch" has missed its last turn.
 import { getStore } from '@netlify/blobs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
@@ -34,6 +38,50 @@ const plain = (title, text) => shell(title, `<h1>${esc(title)}</h1><p>${esc(text
 const ask = (token, problem) => shell('Office', `<h1>Office</h1><p>Enter the passcode to open the dashboard.</p>${problem ? `<p class="err">${esc(problem)}</p>` : ''}
 <form method="POST" action="/office/${token}"><input type="password" name="passcode" required maxlength="200" autocomplete="current-password" aria-label="Passcode" autofocus><button type="submit">Open</button></form>`);
 
+// Calgary is UTC-6 all year.
+const HOUR = 3600 * 1000;
+// The time by which a routine should last have run, or 0 when that cannot be told.
+//  hourly { from, to }: every hour while the Calgary clock reads from:00 to to:59. Whatever minute
+//    of the hour it runs at, a run is never more than 100 minutes behind the one before it.
+//  daily { hour, minute, days }: once on each listed weekday; it gets 45 minutes to finish.
+function lastDue(w, now) {
+  const at = (t) => new Date(t - 6 * HOUR);
+  if (w.kind === 'hourly') {
+    const from = Number(w.from); const to = Number(w.to);
+    if (!Number.isFinite(from) || !Number.isFinite(to) || from > to) return 0;
+    const x = now - 100 * 60000;
+    if (at(x).getUTCHours() >= from && at(x).getUTCHours() <= to) return x;
+    // Outside its hours: the last run of the most recent day, some time in the hour "to".
+    let t = Math.floor((x - 6 * HOUR) / HOUR) * HOUR;
+    for (let i = 0; i < 48; i++, t -= HOUR) if (new Date(t).getUTCHours() === to) return t + 6 * HOUR - 5 * 60000;
+    return 0;
+  }
+  if (w.kind === 'daily') {
+    const hour = Number(w.hour); const minute = Number(w.minute);
+    const days = Array.isArray(w.days) ? w.days.map(Number) : [0, 1, 2, 3, 4, 5, 6];
+    if (!Number.isFinite(hour) || !Number.isFinite(minute)) return 0;
+    const lt = at(now - 45 * 60000);
+    for (let i = 0; i < 8; i++) {
+      const t = Date.UTC(lt.getUTCFullYear(), lt.getUTCMonth(), lt.getUTCDate() - i, hour, minute);
+      if (t <= lt.getTime() && days.includes(new Date(t).getUTCDay())) return t + 6 * HOUR - 5 * 60000;
+    }
+  }
+  return 0;
+}
+function fresh(board, now) {
+  const lt = new Date(now - 6 * HOUR); const h = lt.getUTCHours();
+  const greet = h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  const date = lt.toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  let out = String(board.html).split('%%GREET%%').join(greet).split('%%DATE%%').join(esc(date));
+  for (const w of Array.isArray(board.watch) ? board.watch.slice(0, 12) : []) {
+    const id = String((w && w.id) || '').replace(/[^a-z]/g, ''); if (!id) continue;
+    const last = Date.parse(w.last || ''); const due = lastDue(w, now);
+    const state = !(last > 0) ? ['', 'No run seen yet'] : due && last < due ? ['ia-late', w.late_note || 'Missed its last run'] : ['ia-ok', w.ok_note || 'On schedule'];
+    out = out.split(`%%H_${id}%%`).join(state[0]).split(`%%N_${id}%%`).join(esc(state[1]));
+  }
+  return out;
+}
+
 const digest = (token, passcode) => createHash('sha256').update(`${token}:${passcode}`).digest('hex');
 const same = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
 const cookie = (req) => { const m = /(?:^|;\s*)ob=([a-f0-9]{64})/.exec(req.headers.get('cookie') || ''); return m ? m[1] : ''; };
@@ -49,7 +97,7 @@ export default async (req, context) => {
   const board = await store.get(`board/${token}`, { type: 'json' });
   if (!board || !board.html) return gone();
 
-  const passcode = (process.env.OFFICE_PASSCODE || '').trim();
+  const passcode = board.demo === true ? '' : (process.env.OFFICE_PASSCODE || '').trim();
   if (req.method === 'POST') {
     if (!passcode) return new Response(null, { status: 303, headers: { ...HEADERS, Location: `/office/${token}` } });
     if (limited(`p:${ip}`, 8)) return html(429, plain('One moment', 'Too many tries from this connection. Please try again in a few minutes.'));
@@ -60,7 +108,7 @@ export default async (req, context) => {
   }
   if (req.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: HEADERS });
   if (passcode && !same(cookie(req), digest(token, passcode))) return html(401, ask(token));
-  return html(200, String(board.html));
+  return html(200, fresh(board, Date.now()));
 };
 
 export const config = { path: '/office/:token' };
