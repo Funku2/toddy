@@ -44,7 +44,7 @@ h1{font:400 2.4rem/1.1 Cormorant,"Cormorant Garamond",Georgia,serif;margin:0 0 1
 <body><main><h1>${esc(title)}</h1><p>${esc(text)}</p>${co ? `<p>${[co.phone, co.email].filter(Boolean).map(esc).join(' &nbsp;·&nbsp; ')}</p>` : ''}</main></body></html>`;
 
 const PANEL_CSS = `
-.qa{max-width:816px;margin:0 auto 48px;background:#fff;padding:34px 72px 40px;border-top:1px solid var(--ink,#2a2927);box-shadow:0 12px 40px rgba(42,41,39,.08)}
+.qa{max-width:816px;margin:0 auto 48px;background:var(--paper,#fbf8f2);padding:34px 72px 40px;border-top:1px solid var(--hair,#e4dccb);box-shadow:0 12px 40px rgba(42,41,39,.08)}
 .qa h2{font:400 30px/1.15 var(--serif,Georgia,serif);margin:6px 0 10px}
 .qa p{margin:0 0 14px;color:var(--soft,#5d5953)}
 .qa .lbl{margin-bottom:4px}
@@ -53,7 +53,7 @@ const PANEL_CSS = `
 .qa .ck{display:flex;gap:10px;align-items:flex-start;margin:16px 0 20px;color:var(--ink,#2a2927);font-size:14px;max-width:34rem}
 .qa .ck input{margin:4px 0 0;width:16px;height:16px;flex:none;accent-color:var(--ink,#2a2927)}
 .qa button{font:500 12px/1 var(--sans,Arial,sans-serif);letter-spacing:.24em;text-transform:uppercase;background:var(--ink,#2a2927);color:#f5f0e6;border:1px solid var(--ink,#2a2927);border-radius:0;padding:16px 26px;cursor:pointer}
-.qa button:hover{background:#fff;color:var(--ink,#2a2927)}
+.qa button:hover{background:var(--paper,#fbf8f2);color:var(--ink,#2a2927)}
 .qa .row{display:flex;flex-wrap:wrap;gap:14px 26px;align-items:center}
 .qa a{color:var(--b,#8a6c3f)}
 .qa .err{color:#8a2c1f}
