@@ -10,7 +10,7 @@
 // the page when something changes: the greeting, the date, and whether each routine the office
 // lists under "watch" has missed its last turn.
 import { getStore } from '@netlify/blobs';
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const TOKEN = /^[a-f0-9]{32}$/;
 const WINDOW_MS = 10 * 60 * 1000;
@@ -27,7 +27,10 @@ function limited(key, max) {
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const HEADERS = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
-const html = (status, body, extra) => new Response(body, { status, headers: { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP, ...(extra || {}) } });
+// The demonstration page runs one small script of its own (named by a one-time nonce) that asks this
+// same address for a newer copy every few seconds. Nothing else gets to run.
+const LIVE_CSP = (nonce) => `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; script-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`;
+const html = (status, body, extra, csp) => new Response(body, { status, headers: { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp || CSP, ...(extra || {}) } });
 const shell = (title, inner) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title>
 <style>body{margin:0;background:#f5f0e6;color:#2a2927;font:400 16px/1.7 "Jost","Helvetica Neue",Arial,sans-serif}main{max-width:26rem;margin:18vh auto 0;padding:0 1.5rem;text-align:center}
 h1{font:400 2.2rem/1.1 Cormorant,"Cormorant Garamond",Georgia,serif;margin:0 0 1rem}p{color:#5d5953;margin:0 0 1rem}.err{color:#8a2c1f}
@@ -68,11 +71,12 @@ function lastDue(w, now) {
   }
   return 0;
 }
-function fresh(board, now) {
+function fresh(board, now, view, nonce) {
   const lt = new Date(now - 6 * HOUR); const h = lt.getUTCHours();
   const greet = h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   const date = lt.toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   let out = String(board.html).split('%%GREET%%').join(greet).split('%%DATE%%').join(esc(date));
+  out = out.split('%%VIEW%%').join(view).split('%%REV%%').join(esc(String(board.updated || '0').replace(/[^0-9A-Za-z:.+-]/g, ''))).split('%%NONCE%%').join(nonce);
   for (const w of Array.isArray(board.watch) ? board.watch.slice(0, 12) : []) {
     const id = String((w && w.id) || '').replace(/[^a-z]/g, ''); if (!id) continue;
     const last = Date.parse(w.last || ''); const due = lastDue(w, now);
@@ -91,7 +95,8 @@ export default async (req, context) => {
   const gone = () => html(404, plain('This link is not active', 'The page at this address is not available.'));
   if (!TOKEN.test(token || '')) return gone();
   const ip = context.ip || req.headers.get('x-nf-client-connection-ip') || 'unknown';
-  if (limited(`v:${ip}`, 120)) return html(429, plain('One moment', 'Too many requests from this connection. Please try again in a few minutes.'));
+  const liveAsk = req.method === 'GET' && req.headers.get('x-live') === '1';
+  if (liveAsk ? limited(`l:${ip}`, 400) : limited(`v:${ip}`, 120)) return html(429, plain('One moment', 'Too many requests from this connection. Please try again in a few minutes.'));
 
   const store = getStore({ name: 'quotes', consistency: 'strong' });
   const board = await store.get(`board/${token}`, { type: 'json' });
@@ -108,7 +113,12 @@ export default async (req, context) => {
   }
   if (req.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: HEADERS });
   if (passcode && !same(cookie(req), digest(token, passcode))) return html(401, ask(token));
-  return html(200, fresh(board, Date.now()));
+  if (board.demo === true) {
+    const v = new URL(req.url).searchParams.get('view'); const view = v === 'wide' || v === 'tall' ? v : 'full';
+    const nonce = randomBytes(16).toString('base64');
+    return html(200, fresh(board, Date.now(), view, nonce), null, LIVE_CSP(nonce));
+  }
+  return html(200, fresh(board, Date.now(), 'full', ''));
 };
 
 export const config = { path: '/office/:token' };
