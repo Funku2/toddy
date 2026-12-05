@@ -30,7 +30,7 @@ const CSP = "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-
 // The demonstration page runs one small script of its own (named by a one-time nonce) that asks this
 // same address for a newer copy every few seconds. Nothing else gets to run.
 const LIVE_CSP = (nonce) => `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; script-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`;
-// The demonstration office's 3D view (?view=world) also loads the drawing library from this site and draws on a canvas.
+// The 3D view (?view=world) also loads the drawing library from this site and draws on a canvas.
 const WORLD_CSP = (nonce) => `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; script-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`;
 const html = (status, body, extra, csp) => new Response(body, { status, headers: { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp || CSP, ...(extra || {}) } });
 const shell = (title, inner) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title>
@@ -115,14 +115,17 @@ export default async (req, context) => {
   }
   if (req.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: HEADERS });
   if (passcode && !same(cookie(req), digest(token, passcode))) return html(401, ask(token));
-  if (board.demo === true) {
-    const v = new URL(req.url).searchParams.get('view'); const view = v === 'wide' || v === 'tall' ? v : 'full';
+  const v = new URL(req.url).searchParams.get('view');
+  // The 3D view (?view=world). It comes after the passcode check above, so a real office's town is as private as its dashboard.
+  if (v === 'world' && board.world && board.world.html) {
+    // The open page asks for newer figures every few seconds; it gets them as data, not as a whole page.
+    if (liveAsk) return new Response(JSON.stringify({ rev: String(board.updated || '0'), data: board.world.data || null }), { status: 200, headers: { ...HEADERS, 'Content-Type': 'application/json; charset=utf-8' } });
     const nonce = randomBytes(16).toString('base64');
-    if (v === 'world' && board.world && board.world.html) {
-      // The open page asks for newer figures every few seconds; it gets them as data, not as a whole page.
-      if (liveAsk) return new Response(JSON.stringify({ rev: String(board.updated || '0'), data: board.world.data || null }), { status: 200, headers: { ...HEADERS, 'Content-Type': 'application/json; charset=utf-8' } });
-      return html(200, fresh(board, Date.now(), 'world', nonce, board.world.html), null, WORLD_CSP(nonce));
-    }
+    return html(200, fresh(board, Date.now(), 'world', nonce, board.world.html), null, WORLD_CSP(nonce));
+  }
+  if (board.demo === true) {
+    const view = v === 'wide' || v === 'tall' ? v : 'full';
+    const nonce = randomBytes(16).toString('base64');
     return html(200, fresh(board, Date.now(), view, nonce), null, LIVE_CSP(nonce));
   }
   return html(200, fresh(board, Date.now(), 'full', ''));
